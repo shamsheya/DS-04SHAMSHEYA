@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+.venv/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Generated
+*.pkl
+__pycache__/
+.ipynb_checkpoints/
+.cache/
+build/
+*.log
