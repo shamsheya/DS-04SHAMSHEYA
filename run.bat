@@ -8,20 +8,14 @@ set "PYTHONUTF8=1"
 
 cd /d "%ROOT%traffic-ml"
 if not exist ".venv\Scripts\python.exe" py -3 -m venv .venv || goto :fail
-".venv\Scripts\python.exe" -c "import fastapi, uvicorn, geopandas, sklearn, joblib" 2>nul
-if errorlevel 1 (
-  ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto :fail
-)
-if not exist "traffic_model.pkl" (
-  ".venv\Scripts\python.exe" train_model.py || goto :fail
-)
+".venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt || goto :fail
 
 cd /d "%ROOT%traffic-backend"
 if not exist "node_modules" call npm ci || goto :fail
 cd /d "%ROOT%traffic-frontend"
 if not exist "node_modules" call npm ci || goto :fail
 
-start "Traffic ML - port 8000" /MIN /D "%ROOT%traffic-ml" cmd /k ".venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000"
+start "Traffic ML - port 8000" /MIN /D "%ROOT%traffic-ml" cmd /k ".venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000"
 start "Traffic Backend - port 5000" /MIN /D "%ROOT%traffic-backend" cmd /k "npm start"
 set "PORT=3000"
 start "Traffic Frontend - port 3000" /MIN /D "%ROOT%traffic-frontend" cmd /k "npm start"

@@ -5,6 +5,9 @@ from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, r2_score
 import joblib
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parent
 
 # ==========================================
 # 1. OPTIMIZED DISTANCE FUNCTION (Haversine)
@@ -29,8 +32,8 @@ def haversine_vectorized(lat1, lon1, lat2, lon2):
 # 2. LOAD & PREPROCESS
 # ==========================================
 print("Loading 8 Lakh rows... (This requires RAM)")
-csv_path = 'bangalore-wards-2019-3-OnlyWeekdays-HourlyAggregate.csv' 
-json_path = 'bangalore_wards.json'       
+csv_path = BASE / 'bangalore-wards-2019-3-OnlyWeekdays-HourlyAggregate.csv' 
+json_path = BASE / 'bangalore_wards.json'       
 
 traffic_df = pd.read_csv(csv_path)
 zones_gdf = gpd.read_file(json_path)
@@ -93,5 +96,7 @@ print(f"Average Error (MAE): {mae:.2f} seconds")
 print(f"Accuracy Score (R2): {r2:.2f} (Closer to 1.0 is better)")
 print("="*30)
 
-joblib.dump(model, 'traffic_model.pkl')
+joblib.dump(model, BASE / 'traffic_model.pkl')
+# Compressed copy of the same model, small enough to keep in git
+joblib.dump(model, BASE / 'traffic_model.joblib.xz', compress=('lzma', 3))
 print("Model Saved.")

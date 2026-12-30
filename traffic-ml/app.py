@@ -1,80 +1,91 @@
-from fastapi import FastAPI, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-import joblib
-import numpy as np
+"""Streamlit entry point.
+
+Shows the project's React interface (built into ./ui) as a Streamlit component
+and answers its requests in Python. Streamlit Community Cloud runs one Python
+process, so this replaces the Express and FastAPI servers used locally.
+"""
+import os
 from pathlib import Path
 
-from fallback import router as fallback_router
+import streamlit as st
+import streamlit.components.v1 as components
+from fastapi import HTTPException
 
-app = FastAPI(title="Traffic AI Microservice")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+st.set_page_config(page_title="Traffic Congestion Prediction", page_icon="🚦", layout="wide")
+st.markdown(
+    "<style>.block-container{padding:0;max-width:100%}"
+    "header[data-testid=stHeader]{background:none}</style>",
+    unsafe_allow_html=True,
 )
 
-
-try:
-    # Memory-mapping avoids holding a second 200 MB copy while loading
-    model = joblib.load(Path(__file__).resolve().parent / 'traffic_model.pkl', mmap_mode='r')
-    print("ML Model loaded successfully.")
-except Exception as e:
-    print(f"Error loading model: {e}")
-    model = None
+traffic_ui = components.declare_component("traffic_ui", path=str(Path(__file__).resolve().parent / "ui"))
 
 
-app.include_router(fallback_router)
+@st.cache_resource(show_spinner="Loading the traffic model and dataset...")
+def load_services():
+    import fallback
+    from predictor import load_model
+
+    return fallback, load_model()
 
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "model_loaded": model is not None}
+def tomtom_key():
+    try:
+        key = st.secrets.get("TOMTOM_API_KEY", "")
+    except FileNotFoundError:  # no secrets configured
+        key = ""
+    return (key or os.environ.get("TOMTOM_API_KEY", "")).strip()
 
 
-class TrafficQuery(BaseModel):
-    src_lat: float
-    src_lon: float
-    dest_lat: float
-    dest_lon: float
-    hod: int
+def answer(kind, p, key, history, model):
+    """Serve one request from the interface; the same routes the backends offer."""
+    import tomtom
+    from predictor import predict_travel_time
 
-def haversine(lat1, lon1, lat2, lon2):
-    """Calculates the straight-line distance between two coordinates."""
-    R = 6371 # Earth radius in km
-    phi1, phi2 = np.radians(lat1), np.radians(lat2)
-    dphi = np.radians(lat2 - lat1)
-    dlambda = np.radians(lon2 - lon1)
-    
-    a = np.sin(dphi/2)**2 + np.cos(phi1) * np.cos(phi2) * np.sin(dlambda/2)**2
-    c = 2 * np.arctan2(np.sqrt(a), np.sqrt(1 - a))
-    return R * c
+    if kind == "predict":
+        coords = [float(p[k]) for k in ("src_lat", "src_lon", "dest_lat", "dest_lon")]
+        return predict_travel_time(model, *coords, int(p["hod"]))
+    if kind == "search":
+        query = str(p["query"])[:100]
+        return tomtom.search(key, query) if key else history.search(query)
+    if kind == "flow":
+        lat, lon = float(p["lat"]), float(p["lon"])
+        return tomtom.flow(key, lat, lon) if key else history.flow(lat, lon)
+    if kind == "route":
+        coords = [float(p[k]) for k in ("startLat", "startLon", "endLat", "endLon")]
+        return tomtom.route(key, *coords) if key else history.route(*coords)
+    if kind == "incidents":
+        if not key:
+            raise HTTPException(503, "Live incidents need a TomTom API key; the dataset has no incident data.")
+        west, south, east, north = map(float, str(p["bbox"]).split(","))
+        return tomtom.incidents(key, f"{west},{south},{east},{north}")
+    raise HTTPException(400, "Unknown request")
 
-@app.post("/predict")
-def predict_travel_time(query: TrafficQuery):
-    if model is None:
-        raise HTTPException(status_code=500, detail="Model failed to load on server start.")
+
+def respond(request, key, history, model):
+    from tomtom import TomTomError
 
     try:
-        distance_km = haversine(query.src_lat, query.src_lon, query.dest_lat, query.dest_lon)
-        
-        # Order: ['src_lat', 'src_lon', 'dest_lat', 'dest_lon', 'distance_km', 'hod']
-        features = [[
-            query.src_lat, query.src_lon, 
-            query.dest_lat, query.dest_lon, 
-            distance_km, query.hod
-        ]]
-        
-        prediction_seconds = model.predict(features)[0]
-        
-        return {
-            "predicted_travel_time_seconds": round(prediction_seconds, 2),
-            "distance_km": round(distance_km, 2),
-            "status": "success"
-        }
-        
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction error: {str(e)}")
+        return {"ok": True, "data": answer(request["kind"], request["params"], key, history, model)}
+    except HTTPException as e:
+        return {"ok": False, "status": e.status_code, "message": e.detail}
+    except TomTomError as e:
+        return {"ok": False, "status": 502, "message": str(e)}
+    except (KeyError, TypeError, ValueError):
+        return {"ok": False, "status": 400, "message": "Invalid request"}
+
+
+history, model = load_services()
+key = tomtom_key()
+responses = st.session_state.setdefault("responses", {})
+
+value = traffic_ui(responses=responses, tomtomKey=key, key="traffic-ui", default={"pending": []})
+
+# The interface sends every unanswered request each time, so none is lost when
+# several are made at once.
+pending = value["pending"]
+if any(r["id"] not in responses for r in pending):
+    st.session_state["responses"] = {
+        r["id"]: responses.get(r["id"]) or respond(r, key, history, model) for r in pending
+    }
+    st.rerun()

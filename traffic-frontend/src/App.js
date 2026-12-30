@@ -1,12 +1,16 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Routes, Route } from "react-router-dom";
 import Navbar from "./components/Navbar";
 
 import TrafficOverview from "./pages/TrafficOverview";
 import MapRouting from "./pages/MapRouting";
+import { inStreamlit } from "./services/streamlitBridge";
+
+// Inside Streamlit the page URL belongs to Streamlit, not to this app
+const Router = inStreamlit ? MemoryRouter : BrowserRouter;
 
 function App() {
   return (
-    <BrowserRouter>
+    <Router>
       <Navbar />
 
       <div style={{ padding: "20px" }}>
@@ -16,7 +20,7 @@ function App() {
           <Route path="/route" element={<MapRouting />} />
         </Routes>
       </div>
-    </BrowserRouter>
+    </Router>
   );
 }
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import tt from "@tomtom-international/web-sdk-maps";
-import { createMap, DEFAULT_CENTER } from "../services/createMap";
+import { createMap, defaultCenter } from "../services/createMap";
 import "@tomtom-international/web-sdk-maps/dist/maps.css";
 
 // Importing exactly as defined in your actual service files
@@ -248,7 +248,7 @@ const calculateRoute = async () => {
     setResetKey(prev => prev + 1);
     
     // Reset map view to default coordinates
-    map.current.flyTo({ center: DEFAULT_CENTER, zoom: 11, speed: 1.2 });
+    map.current.flyTo({ center: defaultCenter(), zoom: 11, speed: 1.2 });
   };
 
   const placeMarkers = (startLat, startLon, endLat, endLon) => {

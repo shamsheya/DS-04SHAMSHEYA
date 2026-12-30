@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { inStreamlit, callPython } from './streamlitBridge';
 
 const ML_API_URL = process.env.REACT_APP_ML_API_URL || 'http://127.0.0.1:8000'; 
 
@@ -26,13 +27,16 @@ export const getPredictiveInsights = async (srcLat, srcLon, destLat, destLon, ho
 
   // 3. Call the Python Microservice
   try {
-    const { data } = await axios.post(`${ML_API_URL}/predict`, {
+    const query = {
         src_lat: parseFloat(srcLat),
         src_lon: parseFloat(srcLon),
         dest_lat: parseFloat(destLat),
         dest_lon: parseFloat(destLon),
         hod: parseInt(hod)
-    });
+    };
+    if (inStreamlit) return await callPython("predict", query);
+
+    const { data } = await axios.post(`${ML_API_URL}/predict`, query);
 
     return data;
   } catch (error) {

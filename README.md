@@ -25,11 +25,11 @@ The original README mentions XGBoost, LSTM, Dijkstra, A* and Leaflet. None of th
 
 ## Model
 
-Random Forest (50 trees, depth 15) trained on 818,262 rows of hourly ward-to-ward travel times. Held-out 20% test: **R² 0.94, MAE 212 seconds**. (The original README claims 0.97.)
+Random Forest (50 trees, depth 15) trained on 818,262 rows of hourly ward-to-ward travel times. The trained model is in the repository as `traffic_model.joblib.xz`; run `train_model.py` to retrain it. Held-out 20% test: **R² 0.94, MAE 212 seconds**. (The original README claims 0.97.)
 
 ## Technologies
 
-React 19, TomTom Web SDK, Node.js, Express 5, Python, FastAPI, scikit-learn, pandas, GeoPandas.
+React 19, TomTom Web SDK, Node.js, Express 5, Python, FastAPI, Streamlit, scikit-learn, pandas, GeoPandas.
 
 ## Architecture
 
@@ -40,13 +40,14 @@ Browser (3000) --> Express backend (5000) --> TomTom APIs        (key set)
 
 traffic-frontend/   React app
 traffic-backend/    Express API
-traffic-ml/         app.py (API), train_model.py, fallback.py, dataset
+traffic-ml/         app.py (Streamlit), api.py (FastAPI), predictor.py,
+                    fallback.py, tomtom.py, train_model.py, dataset, trained model
 run.bat             setup and start
 ```
 
 ## Run
 
-Requires Windows, Node.js (tested with 24) and Python with the `py` launcher (tested with 3.14).
+Requires Windows, Node.js (tested with 24) and Python with the `py` launcher (tested with 3.11 and 3.14).
 
 ```bat
 git clone https://github.com/shamsheya/DS-04SHAMSHEYA.git
@@ -54,7 +55,7 @@ cd DS-04SHAMSHEYA
 run.bat
 ```
 
-Or double-click `run.bat`. The first run installs dependencies and trains the model (about 205 MB, not in git). Close the three minimized service windows to stop.
+Or double-click `run.bat`. The first run installs dependencies. Close the three minimized service windows to stop.
 
 - App: http://localhost:3000 (routing: http://localhost:3000/route)
 - Backend health: http://localhost:5000/api/health
@@ -66,8 +67,7 @@ Or double-click `run.bat`. The first run installs dependencies and trains the mo
 cd traffic-ml
 py -3 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-.venv\Scripts\python.exe train_model.py
-.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
 In two more terminals, run `npm ci` and `npm start` in `traffic-backend` and in `traffic-frontend`.
@@ -81,22 +81,27 @@ In two more terminals, run `npm ci` and `npm start` in `traffic-backend` and in 
 
 `.env` files are ignored by git. The frontend key is visible in the browser, so restrict it by domain in the TomTom dashboard. The live TomTom mode has not been tested in this copy because no key was available.
 
-## Deploy online (Render)
+## Deploy on Streamlit Community Cloud
 
-`render.yaml` describes all three services on Render's free plan.
+`traffic-ml/app.py` is a Streamlit app. It shows the same React interface (prebuilt in `traffic-ml/ui`) and answers its requests in Python, so the Express and FastAPI servers are not needed there.
 
-1. Sign in at https://dashboard.render.com with GitHub.
-2. Choose **New > Blueprint** and select this repository.
-3. Check the three services and apply. The ML service takes longest because it trains the model during the build.
-4. Open the URL of **ds04-traffic-app**.
+1. Sign in at https://share.streamlit.io with GitHub and choose **Create app > Deploy a public app from GitHub**.
+2. Repository `shamsheya/DS-04SHAMSHEYA`, branch `main`, main file path `traffic-ml/app.py`.
+3. Open **Advanced settings** and select **Python 3.11**.
+4. Optional, for live traffic: paste `TOMTOM_API_KEY = "your-key"` into **Secrets**. The map needs the key in the browser, so visitors can see it: restrict it by domain in the TomTom dashboard.
+5. Click **Deploy**.
 
-For live traffic, add `TOMTOM_API_KEY` to `ds04-traffic-backend` and `REACT_APP_TOMTOM_API_KEY` to `ds04-traffic-app` under **Environment**, then redeploy both.
+If the app already exists with another Python version, delete it and deploy again: the version cannot be changed afterwards.
 
-Things to know:
+Run the Streamlit version locally from the repository root:
 
-- Free services sleep after 15 minutes without visitors. The first request afterwards can take a minute or more.
-- The free plan has 512 MB of memory. The model uses about 400 MB on its own, so if the ML service restarts with an out-of-memory error, move that service to a larger plan.
-- The backend and ML APIs are public and have no login or rate limit. With a TomTom key set, visitors use up your TomTom quota.
+```bat
+traffic-ml\.venv\Scripts\python.exe -m streamlit run traffic-ml/app.py
+```
+
+After changing the frontend, rebuild its Streamlit copy with `npm run build:streamlit` in `traffic-frontend`.
+
+`render.yaml` is an untested alternative that hosts the three separate services on Render.
 
 ## Troubleshooting
 

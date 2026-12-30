@@ -7,7 +7,7 @@ services:
     rootDir: traffic-ml
     # The model and the ward table are not in git, so they are built here.
     buildCommand: pip install -r requirements.txt && python train_model.py && python -c "import fallback"
-    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION

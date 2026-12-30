@@ -29,7 +29,7 @@ export default function TrafficOverview() {
 
     mapRef.current.on("load", () => {
       setStatus(
-        hasTomTomKey
+        hasTomTomKey()
           ? "Map loaded. Click anywhere to get traffic flow for that point."
           : "Map loaded without a TomTom key. Click inside Bangalore for a historical weekday estimate (not live traffic)."
       );

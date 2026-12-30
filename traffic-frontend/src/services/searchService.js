@@ -1,11 +1,14 @@
 import axios from "axios";
+import { inStreamlit, callPython, getTomTomKey } from "./streamlitBridge";
 
 const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost:5000/api";
 
 const SEARCH_URL = "https://api.tomtom.com/search/2/search";
 
 export const autocompleteSearch = async (query) => {
-  const key = process.env.REACT_APP_TOMTOM_API_KEY;
+  if (inStreamlit) return (await callPython("search", { query })).results || [];
+
+  const key = getTomTomKey();
 
   // No key: search the dataset's Bangalore wards instead of TomTom places
   if (!key) {

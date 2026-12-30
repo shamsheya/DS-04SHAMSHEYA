@@ -1,10 +1,11 @@
 import tt from "@tomtom-international/web-sdk-maps";
+import { getTomTomKey } from "./streamlitBridge";
 
-export const hasTomTomKey = Boolean(process.env.REACT_APP_TOMTOM_API_KEY);
+export const hasTomTomKey = () => Boolean(getTomTomKey());
 
 // Original view (New Delhi) with TomTom; without a key, Bangalore, which is
 // the only area the historical dataset covers.
-export const DEFAULT_CENTER = hasTomTomKey ? [77.23, 28.61] : [77.5946, 12.9716];
+export const defaultCenter = () => (hasTomTomKey() ? [77.23, 28.61] : [77.5946, 12.9716]);
 
 const OSM_STYLE = {
   version: 8,
@@ -30,9 +31,9 @@ function osmCredit() {
 }
 
 export function createMap(container) {
-  const options = { container, center: DEFAULT_CENTER, zoom: 12 };
-  if (hasTomTomKey) {
-    return tt.map({ ...options, key: process.env.REACT_APP_TOMTOM_API_KEY });
+  const options = { container, center: defaultCenter(), zoom: 12 };
+  if (hasTomTomKey()) {
+    return tt.map({ ...options, key: getTomTomKey() });
   }
   const map = tt.map({ ...options, key: "none", style: OSM_STYLE });
   map.addControl(osmCredit(), "bottom-left");
