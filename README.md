@@ -88,3 +88,4 @@ In two more terminals, run `npm ci` and `npm start` in `traffic-backend` and in 
 - **"Model failed to load":** run `train_model.py`, then restart the ML service.
 - **UnicodeEncodeError in `test.py` or `test_model.py`:** run `set PYTHONUTF8=1` first.
 - **"Prediction not available":** choose places inside Bangalore, on a weekday.
+- **Repeated 401 errors in the browser console without a key:** the TomTom SDK is asking for its copyright text. They are harmless.
