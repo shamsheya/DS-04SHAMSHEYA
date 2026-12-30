@@ -11,7 +11,6 @@ import React, { useEffect, useRef, useState } from "react";
 export default function TrafficOverview() {
   const mapElement = useRef(null);
   const mapRef = useRef(null);
-  const popupRef = useRef(null);
   const markersRef = useRef([]);
   const incidentsRef = useRef([]);
 

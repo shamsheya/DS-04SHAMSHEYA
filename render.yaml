@@ -1,0 +1,55 @@
+# Render Blueprint: hosts all three parts. See "Deploy online" in README.md.
+services:
+  - type: web
+    name: ds04-traffic-ml
+    runtime: python
+    plan: free
+    rootDir: traffic-ml
+    # The model and the ward table are not in git, so they are built here.
+    buildCommand: pip install -r requirements.txt && python train_model.py && python -c "import fallback"
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+
+  - type: web
+    name: ds04-traffic-backend
+    runtime: node
+    plan: free
+    rootDir: traffic-backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: ML_API_URL
+        fromService:
+          type: web
+          name: ds04-traffic-ml
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: ds04-traffic-app
+    runtime: static
+    rootDir: traffic-frontend
+    buildCommand: npm ci && REACT_APP_API_BASE=$BACKEND_URL/api npm run build
+    staticPublishPath: ./build
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: ds04-traffic-backend
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: REACT_APP_ML_API_URL
+        fromService:
+          type: web
+          name: ds04-traffic-ml
+          envVarKey: RENDER_EXTERNAL_URL

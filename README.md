@@ -81,6 +81,23 @@ In two more terminals, run `npm ci` and `npm start` in `traffic-backend` and in 
 
 `.env` files are ignored by git. The frontend key is visible in the browser, so restrict it by domain in the TomTom dashboard. The live TomTom mode has not been tested in this copy because no key was available.
 
+## Deploy online (Render)
+
+`render.yaml` describes all three services on Render's free plan.
+
+1. Sign in at https://dashboard.render.com with GitHub.
+2. Choose **New > Blueprint** and select this repository.
+3. Check the three services and apply. The ML service takes longest because it trains the model during the build.
+4. Open the URL of **ds04-traffic-app**.
+
+For live traffic, add `TOMTOM_API_KEY` to `ds04-traffic-backend` and `REACT_APP_TOMTOM_API_KEY` to `ds04-traffic-app` under **Environment**, then redeploy both.
+
+Things to know:
+
+- Free services sleep after 15 minutes without visitors. The first request afterwards can take a minute or more.
+- The free plan has 512 MB of memory. The model uses about 400 MB on its own, so if the ML service restarts with an out-of-memory error, move that service to a larger plan.
+- The backend and ML APIs are public and have no login or rate limit. With a TomTom key set, visitors use up your TomTom quota.
+
 ## Troubleshooting
 
 - **Port in use:** ports 3000, 5000 and 8000 must be free. Find the owner with `netstat -ano | findstr :5000`.

@@ -5,14 +5,14 @@ travel times between Bangalore wards). Nothing is live traffic, and routes are
 ward-to-ward paths, not road geometry.
 """
 import heapq
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import geopandas as gpd
 import numpy as np
-import pandas as pd
 from fastapi import APIRouter, HTTPException
-from shapely.geometry import Point
+from shapely import STRtree
+from shapely.geometry import Point, shape
 
 BASE = Path(__file__).resolve().parent
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -27,30 +27,44 @@ def haversine(a, b):
     return float(2 * 6371 * np.arcsin(np.sqrt(h)))
 
 
-class WardNetwork:
-    def __init__(self):
-        wards = gpd.read_file(BASE / "bangalore_wards.json")
-        wards["MOVEMENT_ID"] = wards["MOVEMENT_ID"].astype(int)
-        self.wards = wards.set_index("MOVEMENT_ID")
-        self.names = self.wards["WARD_NAME"].to_dict()
-        self.pos = {i: (g.centroid.y, g.centroid.x) for i, g in self.wards.geometry.items()}
+def load_times():
+    """times[src, dst, hour] in seconds, NaN where there is no observation.
+
+    The CSV is converted once to a small .npy file, so a running server does
+    not need the memory to parse it (this matters on small cloud instances).
+    """
+    cache = BASE / "ward_times.npy"
+    if not cache.exists():
+        import pandas as pd
 
         df = pd.read_csv(
             BASE / "bangalore-wards-2019-3-OnlyWeekdays-HourlyAggregate.csv",
             usecols=["sourceid", "dstid", "hod", "mean_travel_time"],
         )
-        # times[src, dst, hour] in seconds, NaN where there is no observation
-        size = int(max(df.sourceid.max(), df.dstid.max(), max(self.pos))) + 1
-        self.times = np.full((size, size, 24), np.nan, dtype=np.float32)
-        self.times[df.sourceid, df.dstid, df.hod] = df.mean_travel_time
+        size = int(max(df.sourceid.max(), df.dstid.max())) + 1
+        times = np.full((size, size, 24), np.nan, dtype=np.float32)
+        times[df.sourceid, df.dstid, df.hod] = df.mean_travel_time
+        np.save(cache, times)
+    return np.load(cache)
+
+
+class WardNetwork:
+    def __init__(self):
+        with open(BASE / "bangalore_wards.json", encoding="utf-8") as f:
+            features = json.load(f)["features"]
+        self.ids = [int(w["properties"]["MOVEMENT_ID"]) for w in features]
+        shapes = [shape(w["geometry"]) for w in features]
+        self.names = {i: w["properties"]["WARD_NAME"] for i, w in zip(self.ids, features)}
+        self.pos = {i: (g.centroid.y, g.centroid.x) for i, g in zip(self.ids, shapes)}
+        self.tree = STRtree(shapes)
+        self.times = load_times()
 
         # Graph edges join wards whose boundaries touch (~50 m tolerance).
         self.neighbours = {i: [] for i in self.pos}
-        left, right = self.wards.sindex.query(self.wards.geometry, predicate="dwithin", distance=0.0005)
-        ids = self.wards.index.to_numpy()
-        for a, b in zip(ids[left], ids[right]):
+        left, right = self.tree.query(shapes, predicate="dwithin", distance=0.0005)
+        for a, b in ((self.ids[x], self.ids[y]) for x, y in zip(left, right)):
             if a != b:
-                self.neighbours[int(a)].append(int(b))
+                self.neighbours[a].append(b)
 
         # Fastest observed edge speed keeps the A* heuristic admissible.
         self.max_speed = max(
@@ -63,10 +77,10 @@ class WardNetwork:
         return float(np.nanmin(self.times[a, b]))
 
     def ward_at(self, lat, lon):
-        hits = self.wards.index[self.wards.covers(Point(lon, lat))]
+        hits = self.tree.query(Point(lon, lat), predicate="covered_by")
         if len(hits) == 0:
             raise HTTPException(404, "Historical data only covers Bangalore. Add a TomTom API key for other places.")
-        return int(hits[0])
+        return self.ids[hits[0]]
 
     def shortest_path(self, src, dst, hod, algorithm):
         """Dijkstra, or A* when a travel-time lower bound is added to the priority."""

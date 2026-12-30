@@ -132,7 +132,6 @@ const MapRouting = () => {
   const [endCoords, setEndCoords] = useState("");
   const [resetKey, setResetKey] = useState(0); //to clear input fields
 
-  const [routeInfo, setRouteInfo] = useState(null);
   const [sidebarData, setSidebarData] = useState(null);
   const [selectedHour, setSelectedHour] = useState(new Date().getHours());
 
@@ -197,7 +196,6 @@ const calculateRoute = async () => {
 
     const routeData = routeResult.value;
     placeMarkers(startLat, startLon, endLat, endLon);
-    setRouteInfo(routeData);
     drawRoute(routeData);
 
     // Handle ML Success/Failure (Non-Critical)

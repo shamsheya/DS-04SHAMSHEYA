@@ -19,7 +19,8 @@ app.add_middleware(
 
 
 try:
-    model = joblib.load(Path(__file__).resolve().parent / 'traffic_model.pkl')
+    # Memory-mapping avoids holding a second 200 MB copy while loading
+    model = joblib.load(Path(__file__).resolve().parent / 'traffic_model.pkl', mmap_mode='r')
     print("ML Model loaded successfully.")
 except Exception as e:
     print(f"Error loading model: {e}")
